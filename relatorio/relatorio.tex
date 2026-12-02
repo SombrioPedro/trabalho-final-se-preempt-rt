@@ -1,0 +1,425 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,float,booktabs,xcolor,microtype}
+\usepackage[hidelinks]{hyperref}
+\renewcommand{\figurename}{Figura}
+\renewcommand{\tablename}{Tabela}
+\renewcommand{\refname}{Referências}
+\renewcommand{\abstractname}{Resumo}
+% Campos que só o grupo pode preencher (aparecem em vermelho até serem substituídos).
+\newcommand{\preencher}[1]{\textcolor{red}{[#1]}}
+\newcommand{\aguardando}[1]{\begin{center}\fbox{\parbox{0.85\textwidth}{\centering\vspace{1.2em}
+  \textcolor{red}{Aguardando coleta física: #1}\\[0.3em]\small Executar \texttt{relatorio/gerar\_relatorio.py} após \texttt{gerar\_ccdf.py}.\vspace{1.2em}}}\end{center}}
+\newcommand{\RT}{PREEMPT\_RT}
+% \input não é expansível dentro de tabular; o primitivo é.
+\makeatletter\let\rawinput\@@input\makeatother
+\newcommand{\FIFO}{\texttt{SCHED\_FIFO}}
+
+\title{Avaliação de tempos de resposta e cumprimento de deadlines com \FIFO{}
+em Linux convencional e \RT{}\\[0.4em]\large Relatório do Trabalho Final 2026/2}
+\author{Disciplina de Sistemas Embarcados\\[0.3em]
+Pedro Milchert Sombrio \preencher{demais integrantes}\\
+Engenharia de Controle e Automação --- UFSC Blumenau}
+\date{\preencher{data da entrega}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Este relatório descreve a montagem, as configurações, o procedimento e os resultados de um
+experimento que compara o atendimento de solicitações externas em uma Raspberry Pi~3B+
+executando Linux ARM64 sem \RT{} e com \RT{}. Um ESP32-WROOM emite solicitações periódicas
+(REQ) com período $T = 5$~ms, mede com o próprio relógio o intervalo até a resposta (ACK)
+e classifica cada oferta segundo um deadline relativo $D = 3$~ms. Na Raspberry, uma única
+thread \FIFO{} de prioridade fixa aguarda o evento GPIO bloqueada, executa um filtro FIR
+calibrado para cerca de 1,2~ms de CPU e sinaliza a conclusão. Quatro execuções cruzam o
+kernel (convencional ou \RT{}) com a presença de interferência de CPU, memória e cache
+produzida pelo \texttt{stress-ng}. A análise usa CCDFs empíricas, mediana, p99, p99,9,
+máximo observado e a taxa global de falha de atendimento.
+\IfFileExists{resultados/ccdf_sem_carga.pdf}{}{\preencher{Resumo dos resultados: escrever após a coleta.}}
+\end{abstract}
+
+%=====================================================================
+\section{Problema e pergunta de pesquisa}
+Sistemas embarcados baseados em Linux frequentemente precisam reagir a eventos externos
+dentro de um prazo enquanto outras aplicações disputam a CPU e a memória. Uma latência
+média baixa não garante o prazo: são os atrasos raros, na cauda da distribuição, que
+determinam se um deadline é perdido.
+
+\textbf{Pergunta de pesquisa:} qual ganho adicional o \RT{} oferece à previsibilidade dos
+tempos de resposta e ao cumprimento de deadlines de uma tarefa \FIFO{} acionada por
+solicitações externas periódicas, com e sem interferência de CPU e memória?
+
+A política de escalonamento da tarefa de atendimento \emph{não} é fator experimental: ela é
+\FIFO{} com a mesma prioridade nas quatro execuções. Variam apenas o modelo de preempção do
+kernel e a presença de interferência. \texttt{SCHED\_OTHER} é usado somente pela carga
+concorrente.
+
+\subsection{Hipóteses exploratórias}
+\begin{description}
+\item[H1] Sob interferência, o \RT{} reduz a probabilidade de atrasos extremos em relação
+ao kernel convencional, mantendo \FIFO{} nos dois ambientes.
+\item[H2] O aumento de p99,9 e da taxa global de falha ao adicionar interferência é menor com
+\RT{}.
+\item[H3] Sem interferência, as medianas podem ser próximas e a diferença entre kernels pode
+concentrar-se na cauda.
+\end{description}
+
+%=====================================================================
+\section{Montagem experimental}
+
+\subsection{Componentes e ligações}
+\begin{table}[H]
+\centering
+\caption{Componentes e responsabilidades.}
+\begin{tabular}{@{}lp{11cm}@{}}
+\toprule
+Componente & Responsabilidade \\
+\midrule
+ESP32-WROOM & Calendário de ofertas, emissão de REQ, captura de ACK por interrupção,
+classificação e envio dos registros pela USB-UART (115\,200 baud). \\
+Raspberry Pi 3B+ & Aguarda o evento GPIO, executa o FIR em espaço de usuário e atualiza ACK. \\
+Computador & Coletor (\texttt{capture.py}): envia START, grava \texttt{raw.bin},
+\texttt{ofertas.csv} e \texttt{resumo.json}. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Ligação elétrica (sinais de 3,3~V; placas com alimentação independente).}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Sinal & ESP32-WROOM & Raspberry Pi 3B+ & Direção \\
+\midrule
+REQ & GPIO25 (saída) & pino físico 11 --- BCM17 & ESP32 $\rightarrow$ Raspberry \\
+ACK & GPIO26 (entrada) & pino físico 13 --- BCM27 & Raspberry $\rightarrow$ ESP32 \\
+GND & GND & pino físico 6 & referência comum \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Somente REQ, ACK e GND interligam as placas; os pinos de 5~V e 3,3~V não são conectados entre si.
+Modelos exatos utilizados: \preencher{modelo/kit do ESP32}, \preencher{revisão da Raspberry Pi 3B+},
+fonte \preencher{modelo/corrente}. Controlador GPIO e offsets confirmados com \texttt{gpioinfo}:
+\preencher{/dev/gpiochip0, offsets 17 e 27}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{figuras/conexoes-esp32-rpi.png}
+\caption{Esquema de ligação entre ESP32-WROOM e Raspberry Pi 3B+.}
+\end{figure}
+
+\subsection{Protocolo REQ/ACK}
+REQ e ACK usam alternância de nível e iniciam em zero. Para admitir uma solicitação, o ESP32
+inverte REQ; ao concluir o FIR, a Raspberry copia em ACK o nível recebido de REQ. No máximo
+uma solicitação fica em voo. Os instantes de oferta seguem
+\begin{equation}
+a_i = a_0 + iT,\qquad i = 0,\dots,N-1,\qquad T = 5\ \text{ms}.
+\end{equation}
+Em cada $a_i$, se não há solicitação pendente, o ESP32 lê o relógio, inverte REQ e abre o
+registro; se há, a oferta é registrada como \texttt{nao\_admitida\_ocupado} e o calendário
+continua sem deslocamento. Um ACK tardio permanece associado à solicitação pendente. Após a
+última oferta, aguarda-se uma janela final $G = 1$~s; o que continuar pendente é classificado
+como \texttt{sem\_resposta\_ao\_encerrar}.
+
+%=====================================================================
+\section{Configurações}
+
+\subsection{Parâmetros do protocolo}
+O enunciado (versão de 4/11/2026) propunha $T = D = 10$~ms e 360\,000 ofertas por execução.
+O pacote de laboratório de 20/11/2026, que define o \emph{protocolo vigente} e cujas
+ferramentas recusam misturar os dois protocolos, fixou os valores da Tabela~\ref{tab:param},
+adotados neste trabalho.
+
+\begin{table}[H]
+\centering
+\caption{Parâmetros da campanha.}\label{tab:param}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Parâmetro & Valor & Observação \\
+\midrule
+Período de oferta $T$ & 5\,000~µs & calendário do ESP32 \\
+Deadline relativo $D$ & 3\,000~µs & contado da emissão efetiva de REQ \\
+Computação nominal $C$ & $\approx 1\,200$~µs de CPU & calibrada uma vez, $\pm 5\%$ \\
+Utilização nominal do FIR & $C/T = 0{,}24$ & de um núcleo, sem GPIO/IRQ/syscalls \\
+Ofertas por execução $N$ & 120\,000 (10 min) & total fixo de ofertas \\
+Aquecimento & 6\,000 ofertas (30 s) & excluído da análise \\
+Janela final $G$ & 1~s & captura de ACK tardio \\
+Política / prioridade & \FIFO{} / 40 & idênticas nos quatro casos \\
+Afinidade do atendimento & CPU 2 & núcleo não isolado da carga \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Kernels e imagens (Buildroot)}
+As duas imagens foram geradas no Buildroot 2026.08.1 a partir da mesma base ARM64
+(\texttt{raspberrypi3\_64\_defconfig}), do mesmo kernel Raspberry Pi 6.12.61
+(commit \texttt{21b41014}), do mesmo toolchain Bootlin AArch64 glibc e do mesmo sistema de
+arquivos. A comparação ARM32 $\times$ ARM64 foi evitada porque, nessa árvore,
+\texttt{CONFIG\_PREEMPT\_RT} depende de \texttt{CONFIG\_ARCH\_SUPPORTS\_RT}, selecionado
+apenas por ARM64. As imagens diferem somente pelo fragmento de configuração do kernel:
+
+\begin{table}[H]
+\centering
+\caption{Fragmentos de configuração do kernel.}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Opção & Convencional (E1, E2) & \RT{} (E3, E4) \\
+\midrule
+\texttt{CONFIG\_PREEMPT\_VOLUNTARY} & \texttt{y} & --- \\
+\texttt{CONFIG\_PREEMPT\_RT} & não definido & \texttt{y} \\
+\texttt{CONFIG\_PREEMPT\_DYNAMIC} & não definido & não definido \\
+\texttt{CONFIG\_GPIO\_CDEV} & \texttt{y} & \texttt{y} \\
+\texttt{CONFIG\_HIGH\_RES\_TIMERS} & \texttt{y} & \texttt{y} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Ambas incluem \texttt{stress-ng} (\texttt{BR2\_PACKAGE\_STRESS\_NG=y}) e o benchmark em
+\texttt{/usr/bin/benchmark}. Como o toolchain usa headers Linux 5.4, sem a ABI GPIO v2, o
+script de pós-compilação exporta o \texttt{linux/gpio.h} do kernel selecionado somente para
+a compilação do benchmark. Verificações na placa após cada boot:
+
+\begin{table}[H]
+\centering
+\caption{Verificação dos ambientes (saídas registradas pelo grupo).}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Verificação & Convencional & \RT{} \\
+\midrule
+\texttt{uname -r} & \preencher{} & \preencher{} \\
+\texttt{uname -m} & \preencher{aarch64} & \preencher{aarch64} \\
+Modelo de preempção (\texttt{/proc/config.gz}) & \preencher{PREEMPT\_VOLUNTARY} & \preencher{PREEMPT\_RT} \\
+\texttt{/sys/kernel/realtime} & \preencher{} & \preencher{1} \\
+\texttt{stress-ng --version} & \preencher{} & \preencher{} \\
+Swap ativo (\texttt{/proc/swaps}) & \preencher{nenhum} & \preencher{nenhum} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Aplicação de atendimento na Raspberry}
+O benchmark (repositório \texttt{crmoratelli/rpi\_benchmark}, commit \texttt{5e13b85}) é
+escrito em C com uma única thread. Ele usa diretamente a ABI GPIO v2 do dispositivo de
+caracteres (\texttt{GPIO\_V2\_GET\_LINE\_IOCTL}), sem libgpiod, sysfs ou \texttt{/dev/mem}:
+requisita REQ como entrada com detecção das bordas de subida e de descida (buffer de 64
+eventos no kernel) e ACK como saída inicialmente em zero. A thread bloqueia em
+\texttt{poll()} sobre o descritor da linha, sem polling contínuo; ao acordar, lê o evento,
+executa o FIR com número fixo de operações e escreve em ACK o nível do evento recebido
+(\texttt{GPIO\_V2\_LINE\_SET\_VALUES\_IOCTL}).
+
+Antes de anunciar \texttt{READY}, o programa aplica e confere \texttt{sched\_setaffinity}
+(CPU 2), \texttt{mlockall(MCL\_CURRENT|MCL\_FUTURE)} e \FIFO{} prioridade 40, abortando se a
+configuração não corresponder ao tratamento. Ele também recusa iniciar com REQ/ACK diferentes de
+zero ou com evento pendente. Durante o atendimento não imprime, não aloca memória e não
+consulta relógios.
+
+Prioridades das threads de IRQ do GPIO no \RT{} (\texttt{ps -eLo pid,cls,rtprio,comm}):
+\preencher{ex.: irq/xx-pinctrl-bcm2835 FF 50}. Afinidade das IRQs
+(\texttt{/proc/irq/*/smp\_affinity\_list}): \preencher{}.
+
+\subsection{Firmware do ESP32}
+Projeto ESP-IDF \preencher{versão} para ESP32 de dois núcleos, CPU a 240~MHz, sem gerência de
+energia, sem Wi-Fi/Bluetooth e sem console de log. O calendário usa GPTimer a 1~MHz
+(resolução de 1~µs, contador de 64 bits, sem retorno a zero no horizonte do ensaio).
+$t_{\text{REQ}}$ é lido imediatamente antes de alternar REQ e $t_{\text{ACK}}$ no início da
+interrupção de ACK. Funções de GPIO e timer ficam em IRAM. Uma fila de 1\,024 registros
+desacopla a captura do envio serial; o protocolo binário v2 usa registros de 48~bytes com
+CRC-32, isto é, 9\,600~B/s a 200 ofertas/s, dentro da capacidade da UART a 115\,200~baud.
+Ofertas cujo instante já passou há mais de um período são marcadas como falha do gerador,
+e não emitidas em rajada.
+
+\subsection{Interferência com stress-ng}
+O mesmo perfil foi usado em E2 e E4, com \texttt{SCHED\_OTHER}, nice 0 e afinidade nos quatro núcleos,
+incluindo o núcleo do atendimento:
+\begin{verbatim}
+chrt -o 0 taskset -c 0-3 stress-ng --cpu 4 --cpu-method matrixprod \
+  --vm 4 --vm-bytes 384M --cache 8 --cache-no-affinity \
+  --timeout 15m --metrics-brief
+\end{verbatim}
+Os 384~MiB são divididos entre os quatro workers de memória. Memória livre e ausência de
+swap/OOM foram verificadas no piloto: \preencher{saída de \texttt{free -m}}.
+
+%=====================================================================
+\section{Procedimento experimental}
+\begin{enumerate}
+\item \textbf{Calibração (uma única vez)}: kernel convencional, sem carga, com frequência e
+refrigeração estabilizadas: \texttt{benchmark --tune-us 1200 --cpu 2 --policy fifo
+--priority 40}. Resultado congelado:
+\texttt{FROZEN\_ARGS} = \preencher{--taps \ldots{} --samples \ldots{} --rounds \ldots}, usado
+sem alteração nos quatro casos.
+\item \textbf{Validação por loopback}: GPIO25 ligado a GPIO26 na própria ESP32, 1\,000 ofertas.
+Viés e dispersão observados: \preencher{mediana / máximo do loopback em µs}.
+\item \textbf{Piloto}: 1\,000 ofertas com a Raspberry, sem e com carga, para conferir
+integridade, memória e afinidades. Não integra os resultados.
+\item \textbf{Campanha principal}: ordem fixa E1 $\rightarrow$ E2 $\rightarrow$ E3
+$\rightarrow$ E4, com uma única troca de imagem, entre E2 e E3. Para cada caso: reiniciar a
+ESP32 com o benchmark parado; abrir o coletor; iniciar a carga (E2/E4); iniciar o benchmark;
+aguardar \texttt{READY}; disparar a coleta; preservar \texttt{CONFIG}, \texttt{READY},
+\texttt{SUMMARY} e o log do stress-ng.
+\end{enumerate}
+
+\begin{table}[H]
+\centering
+\caption{Matriz de execuções.}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+ID & Kernel & Política & Interferência & Identificador \\
+\midrule
+E1 & Convencional & \FIFO{} 40 & sem stress-ng & \texttt{E1-5ms-001} \\
+E2 & Convencional & \FIFO{} 40 & CPU + memória + cache & \texttt{E2-5ms-001} \\
+E3 & \RT{} & \FIFO{} 40 & sem stress-ng & \texttt{E3-5ms-001} \\
+E4 & \RT{} & \FIFO{} 40 & CPU + memória + cache & \texttt{E4-5ms-001} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Condições registradas antes/depois de cada caso (temperatura, frequência, throttling):
+\preencher{\texttt{vcgencmd measure\_temp}, \texttt{get\_throttled} ou equivalente}.
+
+%=====================================================================
+\section{Métricas}
+Para cada solicitação admitida com resposta, o ESP32 calcula, com um único relógio,
+\begin{equation}
+R_i^{\text{obs}} = t^{\text{ESP}}_{\text{ACK},i} - t^{\text{ESP}}_{\text{REQ},i}.
+\end{equation}
+O intervalo inclui emissão de REQ, IRQ e despertar na Raspberry, o FIR, a emissão de ACK e a
+latência de captura no ESP32; não representa só a latência do escalonador.
+
+Os estados finais mutuamente exclusivos são \texttt{no\_prazo}, \texttt{atrasada},
+\texttt{nao\_admitida\_ocupado} e \texttt{sem\_resposta\_ao\_encerrar}, com
+$N = N_{ok}+N_{late}+N_{busy}+N_{nr}$. A taxa global de falha é
+\begin{equation}
+\hat p_{\text{falha}} = \frac{N_{late}+N_{busy}+N_{nr}}{N} = 1 - \frac{N_{ok}}{N}.
+\end{equation}
+Sendo $\mathcal V$ o conjunto de respostas observadas (incluindo as tardias), a CCDF empírica
+condicional é
+\begin{equation}
+\hat F_{\text{resp}}(x) = \frac{1}{|\mathcal V|}\sum_{i\in\mathcal V} \mathbf 1\{R_i^{\text{obs}} > x\}.
+\end{equation}
+Mediana, p99, p99,9 e máximo são calculados sobre $\mathcal V$; os percentis usam o posto
+$\lceil p\,|\mathcal V|\rceil$, sem interpolação. Probabilidades nulas não são desenhadas no
+eixo logarítmico, e nenhum valor arbitrário as substitui.
+
+%=====================================================================
+\section{Resultados}
+\IfFileExists{resultados/parcial.flag}{\textcolor{red}{\textbf{Atenção: resultados parciais
+--- nem todos os quatro casos foram inseridos.}}\par}{}
+
+\begin{figure}[H]
+\centering
+\IfFileExists{resultados/ccdf_sem_carga.pdf}
+  {\includegraphics[width=\textwidth]{resultados/ccdf_sem_carga.pdf}}
+  {\aguardando{CCDF E1 $\times$ E3}}
+\caption{CCDF empírica sem carga: E1 (convencional) e E3 (\RT{}). Linha tracejada: deadline
+de 3\,000~µs.}\label{fig:semcarga}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\IfFileExists{resultados/ccdf_com_carga.pdf}
+  {\includegraphics[width=\textwidth]{resultados/ccdf_com_carga.pdf}}
+  {\aguardando{CCDF E2 $\times$ E4}}
+\caption{CCDF empírica com interferência de CPU, memória e cache: E2 (convencional) e E4
+(\RT{}). Mesmas escalas da Figura~\ref{fig:semcarga}.}\label{fig:comcarga}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Tabela comparativa das quatro execuções (fase de coleta; tempos em µs sobre
+respostas observadas).}\label{tab:resultados}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lllrrrrrrrrrr@{}}
+\toprule
+Caso & Kernel & Carga & Ofertas & Respostas & Mediana & p99 & p99,9 & Máximo &
+Atrasadas & Recusadas & Sem resp. & Falha global \\
+\midrule
+\rawinput resultados/tabela.tex 
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Diferenças entre pares de execuções (valores negativos indicam redução).}\label{tab:comp}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Comparação & $\Delta$ mediana & $\Delta$ p99 & $\Delta$ p99,9 & $\Delta$ máximo & $\Delta$ falha \\
+\midrule
+\rawinput resultados/comparacao.tex 
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Discussão}
+A discussão confronta cada hipótese com os dados das Tabelas~\ref{tab:resultados} e
+\ref{tab:comp}, mesmo que não haja diferença relevante entre os kernels.
+
+\paragraph{H3 --- sem carga (E1 $\times$ E3).} Comparar as medianas e verificar se as curvas da
+Figura~\ref{fig:semcarga} se separam apenas na cauda ($P(R>x) < 10^{-2}$).
+\preencher{Interpretação a partir dos dados.}
+
+\paragraph{H1 --- com carga (E2 $\times$ E4).} Comparar p99,9, máximo observado, posição de
+cada curva em $x = D$ e a taxa global de falha. Como a tarefa \FIFO{} já precede os workers
+\texttt{SCHED\_OTHER}, a degradação esperada no kernel convencional vem sobretudo de trechos
+não preemptíveis, do tratamento de interrupções e da disputa por cache e barramento de memória.
+O \RT{} atua sobre os dois primeiros, não sobre o terceiro.
+\preencher{Interpretação a partir dos dados.}
+
+\paragraph{H2 --- efeito da carga em cada kernel (E1$\to$E2, E3$\to$E4).} Comparar os
+aumentos de p99,9 e da taxa global de falha nas duas últimas linhas da Tabela~\ref{tab:comp}.
+\preencher{Interpretação a partir dos dados.}
+
+\paragraph{Parcelas de falha.} Discutir separadamente atrasadas, recusadas por ocupação e sem
+resposta. Recusas indicam que uma resposta ultrapassou o período de 5~ms, e não apenas o
+deadline. \preencher{}
+
+%=====================================================================
+\section{Limitações}
+\begin{itemize}
+\item Uma única execução por condição, em ordem fixa (não sorteada) e com uma única troca de
+kernel: efeitos de deriva térmica ou de ordem não podem ser separados do tratamento.
+\item O máximo observado não é WCET, e a ausência de falhas não prova probabilidade nula. Com
+$|\mathcal V|$ respostas, a menor probabilidade empírica não nula é $1/|\mathcal V|$, e o
+p99,9 se apoia em cerca de 120 amostras acima dele.
+\item A medição inclui a latência de instrumentação do ESP32 (leitura do relógio antes de
+alternar REQ e latência da interrupção de ACK). \preencher{Se não houve analisador lógico:
+a latência da instrumentação não foi separada da resposta do sistema.} Nenhuma constante foi
+subtraída das amostras.
+\item O protocolo admite uma solicitação em voo; não estuda filas nem geração física
+incondicional de eventos.
+\item O perfil do \texttt{stress-ng} solicita trabalho reproduzível, mas não garante a mesma
+banda efetiva de memória nos dois kernels.
+\item Os parâmetros diferem da proposta original ($T = D = 10$~ms, 1~h por caso); os
+resultados valem para $T = 5$~ms e $D = 3$~ms.
+\end{itemize}
+
+%=====================================================================
+\section{Reprodutibilidade}
+Repositório: \preencher{URL do repositório Git}, versão usada nos experimentos:
+\preencher{hash do commit / tag}. Para regenerar gráficos, tabelas e este relatório a partir
+dos dados brutos:
+\begin{verbatim}
+python3 -m venv .venv && .venv/bin/pip install -r requisitos-analise.txt
+.venv/bin/python ferramentas/gerar_ccdf.py --e1 dados/E1-5ms-001 \
+   --e2 dados/E2-5ms-001 --e3 dados/E3-5ms-001 --e4 dados/E4-5ms-001 \
+   --saida graficos/relatorio-5ms-001
+python3 relatorio/gerar_relatorio.py graficos/relatorio-5ms-001
+cd relatorio && pdflatex relatorio.tex && pdflatex relatorio.tex
+\end{verbatim}
+
+\begin{thebibliography}{9}
+\bibitem{rt} The Linux Kernel Documentation. \emph{Real-time preemption: theory of operation}.
+\url{https://docs.kernel.org/core-api/real-time/theory.html}.
+\bibitem{stress} C.~I.~King. \emph{stress-ng: manual e código-fonte}.
+\url{https://github.com/ColinIanKing/stress-ng}.
+\bibitem{stan} Stan Development Team. \emph{Stan Functions Reference: Cumulative Distribution
+Functions}. \url{https://mc-stan.org/docs/2_24/functions-reference/cumulative-distribution-functions.html}.
+\bibitem{bench} C.~R.~Moratelli. \emph{rpi\_benchmark}. \url{https://github.com/crmoratelli/rpi_benchmark}.
+\end{thebibliography}
+\end{document}
