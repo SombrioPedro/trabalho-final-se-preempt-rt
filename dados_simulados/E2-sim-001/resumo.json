@@ -1,0 +1,82 @@
+{
+  "execucao": "E2-sim-001",
+  "valida": true,
+  "erros": [],
+  "metadados": {
+    "ofertas": 120000,
+    "aquecimento_ofertas": 6000,
+    "periodo_us": 5000,
+    "deadline_us": 3000,
+    "janela_final_us": 1000000,
+    "req_gpio": 25,
+    "ack_gpio": 26,
+    "simulado": true,
+    "modelo": {
+      "kernel": "convencional",
+      "carga": true,
+      "despertar": [
+        30,
+        0.3
+      ],
+      "contencao": [
+        0.1,
+        0.03
+      ],
+      "cauda": [
+        [
+          0.03,
+          [
+            "exp",
+            60
+          ]
+        ],
+        [
+          0.001,
+          [
+            "exp+",
+            300,
+            100
+          ]
+        ],
+        [
+          5e-05,
+          [
+            "uni",
+            1200,
+            2500
+          ]
+        ],
+        [
+          5e-06,
+          [
+            "uni",
+            3700,
+            5000
+          ]
+        ]
+      ],
+      "semente": 202,
+      "c_fir_us": 1200.0
+    }
+  },
+  "integridade": {
+    "overflow": 0,
+    "ack_inesperado": 0,
+    "ofertas_perdidas_gerador": 0,
+    "erros_gpio_timer": 0,
+    "flags": 0
+  },
+  "run_tag": "SIMULACAO",
+  "contagens": {
+    "no_prazo": 119993,
+    "atrasada": 7,
+    "nao_admitida_ocupado": 0,
+    "sem_resposta_ao_encerrar": 0
+  },
+  "respostas_observadas": 120000,
+  "fracao_respostas": 1.0,
+  "taxa_global_falha": 5.833333333333333e-05,
+  "crc_erros": 0,
+  "bytes_inesperados": 0,
+  "atraso_maximo_gerador_us": 2
+}

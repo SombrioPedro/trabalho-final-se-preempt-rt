@@ -1,0 +1,238 @@
+{
+  "comando": [
+    "ferramentas/gerar_ccdf.py",
+    "--e1",
+    "dados_simulados/E1-sim-001",
+    "--e2",
+    "dados_simulados/E2-sim-001",
+    "--e3",
+    "dados_simulados/E3-sim-001",
+    "--e4",
+    "dados_simulados/E4-sim-001",
+    "--saida",
+    "graficos/simulacao-001"
+  ],
+  "matplotlib": "3.10.9",
+  "script_sha256": "133dc1cafb63490b8c87b867a11f557ca9bc4fa681be8a7219c70ad254363754",
+  "convencao": "Aula: E1 convencional sem carga; E2 convencional com carga; E3 RT sem carga; E4 RT com carga.",
+  "percentis": "Posto empírico x[ceil(p*n)-1], sem interpolação.",
+  "ccdf": "P(R>x) sobre respostas observadas da fase coleta; inclui tardias. Zero preservado no CSV e omitido no eixo logarítmico.",
+  "entradas": {
+    "E1": {
+      "pasta": "/sessions/rcw-0159nr1tkgmk6gknv3ndoxdu/work/repositorio/dados_simulados/E1-sim-001",
+      "metadados": {
+        "ofertas": 120000,
+        "aquecimento_ofertas": 6000,
+        "periodo_us": 5000,
+        "deadline_us": 3000,
+        "janela_final_us": 1000000,
+        "req_gpio": 25,
+        "ack_gpio": 26,
+        "simulado": true,
+        "modelo": {
+          "kernel": "convencional",
+          "carga": false,
+          "despertar": [
+            30,
+            0.25
+          ],
+          "contencao": [
+            0,
+            0
+          ],
+          "cauda": [
+            [
+              0.002,
+              [
+                "exp",
+                40
+              ]
+            ],
+            [
+              2e-05,
+              [
+                "uni",
+                100,
+                400
+              ]
+            ]
+          ],
+          "semente": 101,
+          "c_fir_us": 1200.0
+        }
+      },
+      "sha256": {
+        "ofertas.csv": "728d35f01f8dd86a3cec779dd16980496fb670f9957c5bef5364beead42b68c7",
+        "resumo.json": "5c41077db95d573ad47476a3e4dabea335fe7f4c6d58c12b609d7f27241d8913"
+      }
+    },
+    "E2": {
+      "pasta": "/sessions/rcw-0159nr1tkgmk6gknv3ndoxdu/work/repositorio/dados_simulados/E2-sim-001",
+      "metadados": {
+        "ofertas": 120000,
+        "aquecimento_ofertas": 6000,
+        "periodo_us": 5000,
+        "deadline_us": 3000,
+        "janela_final_us": 1000000,
+        "req_gpio": 25,
+        "ack_gpio": 26,
+        "simulado": true,
+        "modelo": {
+          "kernel": "convencional",
+          "carga": true,
+          "despertar": [
+            30,
+            0.3
+          ],
+          "contencao": [
+            0.1,
+            0.03
+          ],
+          "cauda": [
+            [
+              0.03,
+              [
+                "exp",
+                60
+              ]
+            ],
+            [
+              0.001,
+              [
+                "exp+",
+                300,
+                100
+              ]
+            ],
+            [
+              5e-05,
+              [
+                "uni",
+                1200,
+                2500
+              ]
+            ],
+            [
+              5e-06,
+              [
+                "uni",
+                3700,
+                5000
+              ]
+            ]
+          ],
+          "semente": 202,
+          "c_fir_us": 1200.0
+        }
+      },
+      "sha256": {
+        "ofertas.csv": "f4062fc41157dfd618bbd5528818e54a6c0863759f33b809d5246968f38b7698",
+        "resumo.json": "d27e2846862e8a7c3a6970f36d4427e15b47af07dbfc56e17969c539b0bd3e95"
+      }
+    },
+    "E3": {
+      "pasta": "/sessions/rcw-0159nr1tkgmk6gknv3ndoxdu/work/repositorio/dados_simulados/E3-sim-001",
+      "metadados": {
+        "ofertas": 120000,
+        "aquecimento_ofertas": 6000,
+        "periodo_us": 5000,
+        "deadline_us": 3000,
+        "janela_final_us": 1000000,
+        "req_gpio": 25,
+        "ack_gpio": 26,
+        "simulado": true,
+        "modelo": {
+          "kernel": "PREEMPT_RT",
+          "carga": false,
+          "despertar": [
+            38,
+            0.25
+          ],
+          "contencao": [
+            0,
+            0
+          ],
+          "cauda": [
+            [
+              0.002,
+              [
+                "exp",
+                20
+              ]
+            ],
+            [
+              2e-05,
+              [
+                "uni",
+                30,
+                60
+              ]
+            ]
+          ],
+          "semente": 303,
+          "c_fir_us": 1200.0
+        }
+      },
+      "sha256": {
+        "ofertas.csv": "3074e834b64dcd4c4bf67194f3565d723f0a87f50a986ac349d9c8df4c6461c6",
+        "resumo.json": "028c4879d4e0098e6ad61965584db4d7dc8e89a6acede0f52c401ee25df8c40a"
+      }
+    },
+    "E4": {
+      "pasta": "/sessions/rcw-0159nr1tkgmk6gknv3ndoxdu/work/repositorio/dados_simulados/E4-sim-001",
+      "metadados": {
+        "ofertas": 120000,
+        "aquecimento_ofertas": 6000,
+        "periodo_us": 5000,
+        "deadline_us": 3000,
+        "janela_final_us": 1000000,
+        "req_gpio": 25,
+        "ack_gpio": 26,
+        "simulado": true,
+        "modelo": {
+          "kernel": "PREEMPT_RT",
+          "carga": true,
+          "despertar": [
+            38,
+            0.3
+          ],
+          "contencao": [
+            0.1,
+            0.03
+          ],
+          "cauda": [
+            [
+              0.03,
+              [
+                "exp",
+                15
+              ]
+            ],
+            [
+              0.001,
+              [
+                "exp+",
+                40,
+                20
+              ]
+            ],
+            [
+              5e-05,
+              [
+                "uni",
+                80,
+                180
+              ]
+            ]
+          ],
+          "semente": 404,
+          "c_fir_us": 1200.0
+        }
+      },
+      "sha256": {
+        "ofertas.csv": "899c7d973e7a385b15dde4243aac2c9e874ea27cfc03aee09a3bad083c6f28ff",
+        "resumo.json": "bbb5a8b9ed870f0dd39a824d7ef2c9ac3257143888a9ff37a8446630f372648e"
+      }
+    }
+  }
+}

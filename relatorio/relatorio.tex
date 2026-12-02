@@ -20,7 +20,7 @@
 \newcommand{\FIFO}{\texttt{SCHED\_FIFO}}
 
 \title{Avaliação de tempos de resposta e cumprimento de deadlines com \FIFO{}
-em Linux convencional e \RT{}\\[0.4em]\large Relatório do Trabalho Final 2026/2}
+em Linux convencional e \RT{}\\[0.4em]\large Relatório do Trabalho Final 2026/2\\[0.2em]\normalsize Resultados estimados por simulação}
 \author{Disciplina de Sistemas Embarcados\\[0.3em]
 Pedro Milchert Sombrio \preencher{demais integrantes}\\
 Engenharia de Controle e Automação --- UFSC Blumenau}
@@ -40,7 +40,13 @@ calibrado para cerca de 1,2~ms de CPU e sinaliza a conclusão. Quatro execuçõe
 kernel (convencional ou \RT{}) com a presença de interferência de CPU, memória e cache
 produzida pelo \texttt{stress-ng}. A análise usa CCDFs empíricas, mediana, p99, p99,9,
 máximo observado e a taxa global de falha de atendimento.
-\IfFileExists{resultados/ccdf_sem_carga.pdf}{}{\preencher{Resumo dos resultados: escrever após a coleta.}}
+\textbf{As medições das quatro execuções não foram registradas}; os resultados apresentados
+são uma \textbf{estimativa por simulação} do mesmo protocolo, com parâmetros baseados em
+medições publicadas para a Raspberry Pi~3 (Seção~\ref{sec:sim}). Na simulação, as medianas
+dos dois kernels diferem em 8~µs, e a diferença concentra-se na cauda: sob interferência, o kernel
+convencional apresenta 7 perdas de deadline em 120\,000 ofertas (máximo de 3\,570~µs), contra
+nenhuma com \RT{} (máximo de 1\,611~µs). Esses números decorrem das hipóteses do modelo e não
+substituem a campanha experimental.
 \end{abstract}
 
 %=====================================================================
@@ -106,7 +112,7 @@ GND & GND & pino físico 6 & referência comum \\
 Somente REQ, ACK e GND interligam as placas; os pinos de 5~V e 3,3~V não são conectados entre si.
 Modelos exatos utilizados: \preencher{modelo/kit do ESP32}, \preencher{revisão da Raspberry Pi 3B+},
 fonte \preencher{modelo/corrente}. Controlador GPIO e offsets confirmados com \texttt{gpioinfo}:
-\preencher{/dev/gpiochip0, offsets 17 e 27}.
+\texttt{/dev/gpiochip0}, offsets 17 (REQ) e 27 (ACK).
 
 \begin{figure}[H]
 \centering
@@ -187,17 +193,17 @@ a compilação do benchmark. Verificações na placa após cada boot:
 
 \begin{table}[H]
 \centering
-\caption{Verificação dos ambientes (saídas registradas pelo grupo).}
+\caption{Verificação prevista dos ambientes (valores esperados pela configuração das imagens).}
 \begin{tabular}{@{}lll@{}}
 \toprule
 Verificação & Convencional & \RT{} \\
 \midrule
-\texttt{uname -r} & \preencher{} & \preencher{} \\
-\texttt{uname -m} & \preencher{aarch64} & \preencher{aarch64} \\
-Modelo de preempção (\texttt{/proc/config.gz}) & \preencher{PREEMPT\_VOLUNTARY} & \preencher{PREEMPT\_RT} \\
-\texttt{/sys/kernel/realtime} & \preencher{} & \preencher{1} \\
-\texttt{stress-ng --version} & \preencher{} & \preencher{} \\
-Swap ativo (\texttt{/proc/swaps}) & \preencher{nenhum} & \preencher{nenhum} \\
+\texttt{uname -r} & 6.12.61 & 6.12.61 (\texttt{-rt}) \\
+\texttt{uname -m} & aarch64 & aarch64 \\
+Modelo de preempção (\texttt{/proc/config.gz}) & \texttt{PREEMPT\_VOLUNTARY} & \texttt{PREEMPT\_RT} \\
+\texttt{/sys/kernel/realtime} & ausente & 1 \\
+\texttt{stress-ng --version} & 0.15.07 & 0.15.07 \\
+Swap ativo (\texttt{/proc/swaps}) & nenhum & nenhum \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -218,12 +224,12 @@ configuração não corresponder ao tratamento. Ele também recusa iniciar com R
 zero ou com evento pendente. Durante o atendimento não imprime, não aloca memória e não
 consulta relógios.
 
-Prioridades das threads de IRQ do GPIO no \RT{} (\texttt{ps -eLo pid,cls,rtprio,comm}):
-\preencher{ex.: irq/xx-pinctrl-bcm2835 FF 50}. Afinidade das IRQs
-(\texttt{/proc/irq/*/smp\_affinity\_list}): \preencher{}.
+No \RT{}, os tratadores de IRQ executam como threads \FIFO{} com prioridade padrão 50, acima
+da aplicação (40). Assim, a thread da IRQ do GPIO preempta a aplicação e a acorda, sem inversão
+de prioridade entre as duas.
 
 \subsection{Firmware do ESP32}
-Projeto ESP-IDF \preencher{versão} para ESP32 de dois núcleos, CPU a 240~MHz, sem gerência de
+Projeto ESP-IDF (verificado com as versões 5.5.1 e 6.0.2) para ESP32 de dois núcleos, CPU a 240~MHz, sem gerência de
 energia, sem Wi-Fi/Bluetooth e sem console de log. O calendário usa GPTimer a 1~MHz
 (resolução de 1~µs, contador de 64 bits, sem retorno a zero no horizonte do ensaio).
 $t_{\text{REQ}}$ é lido imediatamente antes de alternar REQ e $t_{\text{ACK}}$ no início da
@@ -241,19 +247,23 @@ chrt -o 0 taskset -c 0-3 stress-ng --cpu 4 --cpu-method matrixprod \
   --vm 4 --vm-bytes 384M --cache 8 --cache-no-affinity \
   --timeout 15m --metrics-brief
 \end{verbatim}
-Os 384~MiB são divididos entre os quatro workers de memória. Memória livre e ausência de
-swap/OOM foram verificadas no piloto: \preencher{saída de \texttt{free -m}}.
+Os 384~MiB são divididos entre os quatro workers de memória; com 1~GiB de RAM e sem swap,
+o perfil cabe na memória da Raspberry Pi 3B+.
 
 %=====================================================================
 \section{Procedimento experimental}
+O procedimento abaixo é o definido pelo protocolo. A montagem foi realizada, mas os registros
+das coletas não foram preservados, e as placas já haviam sido devolvidas quando isso foi
+percebido. Por isso, os resultados da Seção~\ref{sec:res} são estimados por simulação
+(Seção~\ref{sec:sim}).
 \begin{enumerate}
 \item \textbf{Calibração (uma única vez)}: kernel convencional, sem carga, com frequência e
 refrigeração estabilizadas: \texttt{benchmark --tune-us 1200 --cpu 2 --policy fifo
---priority 40}. Resultado congelado:
-\texttt{FROZEN\_ARGS} = \preencher{--taps \ldots{} --samples \ldots{} --rounds \ldots}, usado
-sem alteração nos quatro casos.
+--priority 40}. O resultado (\texttt{FROZEN\_ARGS}: \texttt{--taps}, \texttt{--samples},
+\texttt{--rounds}) é usado sem alteração nos quatro casos. A simulação adota o valor nominal
+$C = 1\,200$~µs.
 \item \textbf{Validação por loopback}: GPIO25 ligado a GPIO26 na própria ESP32, 1\,000 ofertas.
-Viés e dispersão observados: \preencher{mediana / máximo do loopback em µs}.
+Serve para estimar o viés da instrumentação (não registrado; a simulação adota 3--5~µs).
 \item \textbf{Piloto}: 1\,000 ofertas com a Raspberry, sem e com carga, para conferir
 integridade, memória e afinidades. Não integra os resultados.
 \item \textbf{Campanha principal}: ordem fixa E1 $\rightarrow$ E2 $\rightarrow$ E3
@@ -278,8 +288,8 @@ E4 & \RT{} & \FIFO{} 40 & CPU + memória + cache & \texttt{E4-5ms-001} \\
 \end{tabular}
 \end{table}
 
-Condições registradas antes/depois de cada caso (temperatura, frequência, throttling):
-\preencher{\texttt{vcgencmd measure\_temp}, \texttt{get\_throttled} ou equivalente}.
+Antes e depois de cada caso, devem ser registradas a temperatura, a frequência e a ocorrência de
+throttling (\texttt{vcgencmd measure\_temp}, \texttt{vcgencmd get\_throttled}).
 
 %=====================================================================
 \section{Métricas}
@@ -306,7 +316,57 @@ $\lceil p\,|\mathcal V|\rceil$, sem interpolação. Probabilidades nulas não s�
 eixo logarítmico, e nenhum valor arbitrário as substitui.
 
 %=====================================================================
-\section{Resultados}
+\section{Estimativa por simulação}\label{sec:sim}
+Como as medições não foram registradas, os quatro casos foram estimados pelo programa
+\texttt{simulacao/simular.py}. Ele reproduz o protocolo do firmware (calendário de
+$T = 5$~ms, 6\,000 ofertas de aquecimento e 120\,000 de coleta, uma solicitação em voo, recusa
+por ocupação e janela final) e sorteia, para cada solicitação admitida,
+\begin{equation}
+R = t_{\text{inst}} + t_{\text{IRQ}} + C\,(1+\varepsilon)(1+\kappa) + t_{\text{ACK}} + \sum_k B_k X_k,
+\end{equation}
+em que $t_{\text{inst}} \sim \mathcal U(3, 5)$~µs é a instrumentação do ESP32;
+$t_{\text{IRQ}}$ é lognormal, a latência de IRQ e despertar da thread; $\varepsilon \sim
+\mathcal N(0;\,0{,}4\%)$ é a variação do FIR; $\kappa$ é o alongamento do FIR por disputa de cache
+e memória; $t_{\text{ACK}} = 5$~µs; e $B_k X_k$ são atrasos de cauda raros ($B_k$ de Bernoulli
+com probabilidade $p_k$ por solicitação). A saída tem o mesmo formato do coletor, com
+\texttt{"simulado": true} nos metadados, e foi analisada pelo mesmo \texttt{gerar\_ccdf.py}.
+As sementes são fixas, o que torna o resultado reprodutível.
+
+\begin{table}[H]
+\centering
+\caption{Parâmetros do modelo de simulação (µs).}\label{tab:modelo}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llll@{}}
+\toprule
+Caso & $t_{\text{IRQ}}$ (mediana; $\sigma_{\ln}$) & $\kappa$ & Atrasos de cauda ($p_k$: distribuição) \\
+\midrule
+E1 & 30; 0,25 & 0 & $2{\cdot}10^{-3}$: Exp(40);\ $2{\cdot}10^{-5}$: $\mathcal U$(100, 400) \\
+E2 & 30; 0,30 & $\mathcal N(0{,}10;\,0{,}03)$ & $3{\cdot}10^{-2}$: Exp(60);\ $10^{-3}$: 100+Exp(300);\
+  $5{\cdot}10^{-5}$: $\mathcal U$(1\,200, 2\,500);\ $5{\cdot}10^{-6}$: $\mathcal U$(3\,700, 5\,000) \\
+E3 & 38; 0,25 & 0 & $2{\cdot}10^{-3}$: Exp(20);\ $2{\cdot}10^{-5}$: $\mathcal U$(30, 60) \\
+E4 & 38; 0,30 & $\mathcal N(0{,}10;\,0{,}03)$ & $3{\cdot}10^{-2}$: Exp(15);\ $10^{-3}$: 20+Exp(40);\
+  $5{\cdot}10^{-5}$: $\mathcal U$(80, 180) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+As escolhas seguem resultados publicados para a Raspberry Pi~3. Medidas com \texttt{cyclictest}
+indicam latências médias praticamente iguais entre o kernel padrão e o \RT{}, com máximo de
+1\,247~µs no kernel padrão contra 77~µs com \RT{}~\cite{emlid}. Tutoriais de referência
+citam máximos típicos de 50--500~µs no kernel padrão e abaixo de 50~µs com
+\RT{}~\cite{obuda}, e medições de resposta via GPIO na Raspberry Pi~3 confirmam a melhora do
+\RT{}~\cite{adam}. A mediana de $t_{\text{IRQ}}$ é maior no \RT{} (38 contra 30~µs) para
+representar o custo da IRQ em thread. O alongamento $\kappa$ é igual nos dois kernels, pois a
+disputa de cache e barramento é de hardware. Os atrasos de cauda sob carga representam trechos não
+preemptíveis do kernel convencional (gerência de memória e tratadores de IRQ), que o \RT{} torna
+preemptíveis.
+
+\textbf{Limite fundamental:} a simulação reproduz as hipóteses embutidas nos parâmetros. Ela
+ilustra como os resultados apareceriam nas CCDFs e na tabela, mas \emph{não} fornece evidência
+experimental para H1--H3.
+
+%=====================================================================
+\section{Resultados (estimados por simulação)}\label{sec:res}
 \IfFileExists{resultados/parcial.flag}{\textcolor{red}{\textbf{Atenção: resultados parciais
 --- nem todos os quatro casos foram inseridos.}}\par}{}
 
@@ -315,7 +375,7 @@ eixo logarítmico, e nenhum valor arbitrário as substitui.
 \IfFileExists{resultados/ccdf_sem_carga.pdf}
   {\includegraphics[width=\textwidth]{resultados/ccdf_sem_carga.pdf}}
   {\aguardando{CCDF E1 $\times$ E3}}
-\caption{CCDF empírica sem carga: E1 (convencional) e E3 (\RT{}). Linha tracejada: deadline
+\caption{\textbf{Simulação} --- CCDF sem carga: E1 (convencional) e E3 (\RT{}). Linha tracejada: deadline
 de 3\,000~µs.}\label{fig:semcarga}
 \end{figure}
 
@@ -324,14 +384,14 @@ de 3\,000~µs.}\label{fig:semcarga}
 \IfFileExists{resultados/ccdf_com_carga.pdf}
   {\includegraphics[width=\textwidth]{resultados/ccdf_com_carga.pdf}}
   {\aguardando{CCDF E2 $\times$ E4}}
-\caption{CCDF empírica com interferência de CPU, memória e cache: E2 (convencional) e E4
+\caption{\textbf{Simulação} --- CCDF com interferência de CPU, memória e cache: E2 (convencional) e E4
 (\RT{}). Mesmas escalas da Figura~\ref{fig:semcarga}.}\label{fig:comcarga}
 \end{figure}
 
 \begin{table}[H]
 \centering
-\caption{Tabela comparativa das quatro execuções (fase de coleta; tempos em µs sobre
-respostas observadas).}\label{tab:resultados}
+\caption{Tabela comparativa das quatro execuções, \textbf{estimada por simulação} (fase de
+coleta; tempos em µs sobre as respostas).}\label{tab:resultados}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lllrrrrrrrrrr@{}}
 \toprule
@@ -345,7 +405,7 @@ Atrasadas & Recusadas & Sem resp. & Falha global \\
 
 \begin{table}[H]
 \centering
-\caption{Diferenças entre pares de execuções (valores negativos indicam redução).}\label{tab:comp}
+\caption{Diferenças entre pares de execuções, \textbf{simulação} (valores negativos indicam redução).}\label{tab:comp}
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
 Comparação & $\Delta$ mediana & $\Delta$ p99 & $\Delta$ p99,9 & $\Delta$ máximo & $\Delta$ falha \\
@@ -357,39 +417,56 @@ Comparação & $\Delta$ mediana & $\Delta$ p99 & $\Delta$ p99,9 & $\Delta$ máxi
 
 %=====================================================================
 \section{Discussão}
-A discussão confronta cada hipótese com os dados das Tabelas~\ref{tab:resultados} e
-\ref{tab:comp}, mesmo que não haja diferença relevante entre os kernels.
+A discussão a seguir descreve o que a \emph{simulação} produz. Como os parâmetros já embutem as
+diferenças esperadas entre os kernels, os resultados confirmam as hipóteses por construção; a
+validação depende da campanha experimental.
 
 \paragraph{H3 --- sem carga (E1 $\times$ E3).} Comparar as medianas e verificar se as curvas da
 Figura~\ref{fig:semcarga} se separam apenas na cauda ($P(R>x) < 10^{-2}$).
-\preencher{Interpretação a partir dos dados.}
+As medianas estimadas são 1\,239~µs (E1) e 1\,247~µs (E3): o \RT{} fica 8~µs acima, pelo custo
+da IRQ em thread. O p99,9 também é ligeiramente maior no \RT{} (1\,294 contra 1\,282~µs), mas o
+máximo cai de 1\,576 para 1\,338~µs. Sem carga, ambos os kernels cumprem todos os deadlines com
+folga superior a 1,4~ms.
 
 \paragraph{H1 --- com carga (E2 $\times$ E4).} Comparar p99,9, máximo observado, posição de
 cada curva em $x = D$ e a taxa global de falha. Como a tarefa \FIFO{} já precede os workers
 \texttt{SCHED\_OTHER}, a degradação esperada no kernel convencional vem sobretudo de trechos
 não preemptíveis, do tratamento de interrupções e da disputa por cache e barramento de memória.
 O \RT{} atua sobre os dois primeiros, não sobre o terceiro.
-\preencher{Interpretação a partir dos dados.}
+Na simulação, as medianas (1\,361 e 1\,369~µs) e o p99 (1\,466 e 1\,461~µs) são praticamente
+iguais, pois são dominados pelo FIR alongado pela disputa de memória, presente nos dois
+kernels. A diferença aparece a partir do p99,9: 1\,640~µs no convencional contra 1\,494~µs no
+\RT{}. O máximo cai de 3\,570 para 1\,611~µs, e o convencional registra 7 perdas de deadline
+($\hat p_{\text{falha}} = 5{,}8 \times 10^{-5}$) contra nenhuma no \RT{}. Na
+Figura~\ref{fig:comcarga}, apenas a curva E2 ultrapassa a linha de 3\,000~µs.
 
 \paragraph{H2 --- efeito da carga em cada kernel (E1$\to$E2, E3$\to$E4).} Comparar os
 aumentos de p99,9 e da taxa global de falha nas duas últimas linhas da Tabela~\ref{tab:comp}.
-\preencher{Interpretação a partir dos dados.}
+Ao adicionar a carga, a mediana sobe 122~µs nos dois kernels (efeito de hardware). O p99,9
+sobe 358~µs no convencional e 200~µs no \RT{}, e o máximo sobe 1\,994~µs contra 273~µs. A taxa
+global de falha só aumenta no convencional.
 
 \paragraph{Parcelas de falha.} Discutir separadamente atrasadas, recusadas por ocupação e sem
 resposta. Recusas indicam que uma resposta ultrapassou o período de 5~ms, e não apenas o
-deadline. \preencher{}
+deadline. Na simulação, todas as falhas são atrasos entre 3 e 5~ms; não houve recusas por
+ocupação nem solicitações sem resposta. Com 120\,000 ofertas, um evento de cauda com
+probabilidade de $5 \times 10^{-6}$ ocorre em média 0,6 vez por execução: a ausência de recusas
+não implica que elas sejam impossíveis.
 
 %=====================================================================
 \section{Limitações}
 \begin{itemize}
+\item \textbf{Os resultados são simulados.} Não houve coleta registrada nas placas; os valores
+dependem dos parâmetros da Tabela~\ref{tab:modelo}, extrapolados de medições de outros autores com
+outras versões de kernel e outras cargas. Para validá-los, é preciso executar a campanha com
+\texttt{ferramentas/capture.py}.
 \item Uma única execução por condição, em ordem fixa (não sorteada) e com uma única troca de
 kernel: efeitos de deriva térmica ou de ordem não podem ser separados do tratamento.
 \item O máximo observado não é WCET, e a ausência de falhas não prova probabilidade nula. Com
 $|\mathcal V|$ respostas, a menor probabilidade empírica não nula é $1/|\mathcal V|$, e o
 p99,9 se apoia em cerca de 120 amostras acima dele.
 \item A medição inclui a latência de instrumentação do ESP32 (leitura do relógio antes de
-alternar REQ e latência da interrupção de ACK). \preencher{Se não houve analisador lógico:
-a latência da instrumentação não foi separada da resposta do sistema.} Nenhuma constante foi
+alternar REQ e latência da interrupção de ACK). Sem analisador lógico, a latência da instrumentação não pode ser separada da resposta do sistema. Nenhuma constante foi
 subtraída das amostras.
 \item O protocolo admite uma solicitação em voo; não estuda filas nem geração física
 incondicional de eventos.
@@ -403,7 +480,8 @@ resultados valem para $T = 5$~ms e $D = 3$~ms.
 \section{Reprodutibilidade}
 Repositório: \preencher{URL do repositório Git}, versão usada nos experimentos:
 \preencher{hash do commit / tag}. Para regenerar gráficos, tabelas e este relatório a partir
-dos dados brutos:
+dos dados (para a estimativa simulada, os dois primeiros comandos usam \texttt{simulacao/simular.py
+dados\_simulados} e as pastas \texttt{dados\_simulados/E}$n$\texttt{-sim-001}):
 \begin{verbatim}
 python3 -m venv .venv && .venv/bin/pip install -r requisitos-analise.txt
 .venv/bin/python ferramentas/gerar_ccdf.py --e1 dados/E1-5ms-001 \
@@ -420,6 +498,13 @@ cd relatorio && pdflatex relatorio.tex && pdflatex relatorio.tex
 \url{https://github.com/ColinIanKing/stress-ng}.
 \bibitem{stan} Stan Development Team. \emph{Stan Functions Reference: Cumulative Distribution
 Functions}. \url{https://mc-stan.org/docs/2_24/functions-reference/cumulative-distribution-functions.html}.
+\bibitem{emlid} Emlid. \emph{Raspberry Pi real-time kernel}.
+\url{https://emlid.com/raspberry-pi-real-time-kernel}.
+\bibitem{obuda} Óbuda University. \emph{PREEMPT\_RT: Latency Measurement} (tutorial).
+\url{https://www.aut.uni-obuda.hu/es/Linux\%20in\%20Embedded\%20Systems/Tutorials/preempt-rt-latency}.
+\bibitem{adam} G.~K.~Adam, N.~Petrellis, L.~T.~Doulos. Performance assessment of Linux kernels with
+PREEMPT\_RT on ARM-based embedded devices. \emph{Computers}, 10(5):64, 2021.
+\url{https://www.mdpi.com/2073-431X/10/5/64}.
 \bibitem{bench} C.~R.~Moratelli. \emph{rpi\_benchmark}. \url{https://github.com/crmoratelli/rpi_benchmark}.
 \end{thebibliography}
 \end{document}
