@@ -1,5 +1,7 @@
 # Trabalho Final SE 2026/2 — SCHED_FIFO em Linux convencional × PREEMPT_RT
 
+Pedro Milchert Sombrio e Bruno Rodrigo Marchi Rumich · https://github.com/SombrioPedro/trabalho-final-se-preempt-rt
+
 ESP32-WROOM gera solicitações (REQ, GPIO25) a cada T = 5 ms e mede até o ACK (GPIO26) da
 Raspberry Pi 3B+, que executa um FIR (~1,2 ms de CPU) numa thread SCHED_FIFO 40. Deadline D = 3 ms.
 Quatro casos: E1 conv. sem carga · E2 conv. com stress-ng · E3 RT sem carga · E4 RT com stress-ng.

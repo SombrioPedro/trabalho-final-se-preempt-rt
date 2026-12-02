@@ -110,8 +110,8 @@ GND & GND & pino físico 6 & referência comum \\
 \end{table}
 
 Somente REQ, ACK e GND interligam as placas; os pinos de 5~V e 3,3~V não são conectados entre si.
-Modelos exatos utilizados: \preencher{modelo/kit do ESP32}, \preencher{revisão da Raspberry Pi 3B+},
-fonte \preencher{modelo/corrente}. Controlador GPIO e offsets confirmados com \texttt{gpioinfo}:
+Foram usadas uma placa de desenvolvimento ESP32-WROOM com USB-UART e uma Raspberry Pi 3B+ com fonte
+própria; o modelo exato do kit ESP32 e da fonte não foram registrados. Controlador GPIO e offsets confirmados com \texttt{gpioinfo}:
 \texttt{/dev/gpiochip0}, offsets 17 (REQ) e 27 (ACK).
 
 \begin{figure}[H]
@@ -478,7 +478,7 @@ resultados valem para $T = 5$~ms e $D = 3$~ms.
 
 %=====================================================================
 \section{Reprodutibilidade}
-Repositório: \preencher{URL do repositório Git}, versão usada nos experimentos:
+Repositório: \url{https://github.com/SombrioPedro/trabalho-final-se-preempt-rt}, versão usada nos experimentos:
 commit \texttt{59bcb55} (\texttt{59bcb554feb2dff2e03ba9c49a2a78f1a1083c1d}). Para regenerar gráficos, tabelas e este relatório a partir
 dos dados (para a estimativa simulada, os dois primeiros comandos usam \texttt{simulacao/simular.py
 dados\_simulados} e as pastas \texttt{dados\_simulados/E}$n$\texttt{-sim-001}):
